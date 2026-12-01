@@ -807,7 +807,7 @@ class Spectrometer(SpecSpecs):
         Function to search for an attached spectrometer and then initialise it
         """
         sb = None
-        if self.model in self.compatible_models:
+        if self.model in self.compatible_models and self.model != "Avantes":
             try:
                 import seabreeze
                 if self.model in ["USB2000", "USB2000+"]: #TODO need to confirm if flame should be here or with pyseabreeze
