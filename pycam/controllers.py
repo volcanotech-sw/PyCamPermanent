@@ -834,7 +834,7 @@ class Spectrometer(SpecSpecs):
                 print("No/unknown spectrometer model specified")
                 raise IndexError
             
-            if self.model in ["Flame-S", "Ocean-SR", "OceanHR4"]:
+            if self.model in ["Flame-S", "Flame-T", "Ocean-SR", "OceanHR4"]:
                 # to keep pyseabreeze from trying to IPv4 and fail with an OSError 19
                 # we'll patch out the IPv4 list_devices function to return an empty list
                 # and hence skip that section of the code
