@@ -600,14 +600,16 @@ class SpecSpecs(SpecsBase):
         self.default_filename = FileLocator.CONFIG_SPEC
 
         # Hidden variables
-        self.compatible_models = ["Flame-S", "Ocean-SR", "OceanHR4", "USB2000", "USB2000+", "Avantes"]
+        self.compatible_models = ["Flame-S", "Flame-T", "Ocean-SR", "OceanHR4", "USB2000", "USB2000+", "Avantes"]
         self.bit_depths = {"Flame-S":  16,
+                           "Flame-T": 16,
                            "Ocean-SR": 16,
                            "OceanHR4": 16,
                            "USB2000": 12,
                            "USB2000+": 16,
                            "Avantes": 16}
         self.int_limits = {'Flame-S': [1000, 10000000],
+                           'Flame-T': [3800, 10000000],
                            'Ocean-SR': [3800, 10000000],
                            'OceanHR4': [1000, 10000000],
                            'USB2000': [3000, 10000000],
