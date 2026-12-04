@@ -394,10 +394,15 @@ class IFitWorker(SpecWorker):
             return None
 
         # If we have images, we loop through them to create a coadded image
-        dark_full = np.zeros([self.spec_specs.pix_num, len(ss_spectra)])
         for i, ss_spectrum in enumerate(ss_spectra):
-            # Load image. Coadd.
-            wavelengths, dark_full[:, i] = load_spectrum(os.path.join(spec_dir, ss_spectrum))
+            # Get first spectrum and use its length to determine the size of the array
+            if i == 0:
+                wavelengths, dark_0 = load_spectrum(os.path.join(spec_dir, ss_spectrum))
+                dark_full = np.zeros([len(dark_0), len(ss_spectra)])
+                dark_full[:, i] = dark_0
+            else:
+                # Load image. Coadd.
+                wavelengths, dark_full[:, i] = load_spectrum(os.path.join(spec_dir, ss_spectrum))
 
         # Coadd images to creat single image
         dark_spec = np.mean(dark_full, axis=1)
@@ -766,7 +771,10 @@ class IFitWorker(SpecWorker):
 
                 if not self.first_spec and spec_time.day != self.spec_time.day:
                     self.SpecLogger.info(f"Day {self.spec_time.strftime('%Y-%m-%d')} finished")
-                    mem_handler.flush()
+                    try:
+                        mem_handler.flush()
+                    except UnboundLocalError as e:
+                        self.SpecLogger.debug(f'Caught exception: {e}')
 
                     self.reset_self()
 
@@ -803,8 +811,20 @@ class IFitWorker(SpecWorker):
                     self.fig_spec.update_plume()
 
                 time_1 = time.time()
-                self.process_doas()
-                self.SpecLogger.info(f'Time taken to process {pathname}: {time.time() - time_1:.5f}')
+
+                # Process spectrum.
+                # Catch error thrown by scipy and continue with processing next spectrum if this happens.
+                try:
+                    self.process_doas()
+                    self.SpecLogger.info(f'Time taken to process {pathname}: {time.time() - time_1:.5f}')
+                except ValueError as e:
+                    self.SpecLogger.warning(f'scipy least squares fit failed. spectrum not processed: {pathname}')
+                    if self.watching:
+                        try:
+                            mem_handler.flush()
+                        except UnboundLocalError as e:
+                            self.SpecLogger.debug(f'Caught exception: {e}')
+                    continue
 
                 # Gather all relevant information and spectra and pass it to PyplisWorker
                 processed_dict = {'processed': True,             # Flag whether this is a complete, processed dictionary
@@ -856,7 +876,10 @@ class IFitWorker(SpecWorker):
                 self.SpecLogger.debug(f'Spectrum type not recognised: {pathname}')
             
             if self.watching:
-                mem_handler.flush()
+                try:
+                    mem_handler.flush()
+                except UnboundLocalError as e:
+                    self.SpecLogger.debug(f'Caught exception: {e}')
 
     def stop_sequence_processing(self):
         """Stops processing a sequence"""
