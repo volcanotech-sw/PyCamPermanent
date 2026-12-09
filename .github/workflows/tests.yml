@@ -72,6 +72,18 @@ jobs:
         # Hardware tests skip themselves when no camera or spectrometer is attached
         run: python -m pytest -p no:cacheprovider -rs --junitxml=pytest-report.xml
 
+      - name: "TEMPORARY diagnostic: regression test with numpy's AVX-512 code switched off"
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          if grep -q avx512f /proc/cpuinfo; then
+            export NPY_DISABLE_CPU_FEATURES="AVX512F AVX512CD AVX512_KNL AVX512_KNM AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR AVX512FP16"
+            python -c "from numpy.core._multiarray_umath import __cpu_features__ as f; print('AVX512F enabled:', f['AVX512F'])"
+            python -m pytest -p no:cacheprovider -q pycam/tests/test_doas_regression.py 2>&1 | grep -E "passed|failed|inf location|^E  " || true
+          else
+            echo "No AVX-512 on this runner, diagnostic skipped"
+          fi
+
       - name: Upload the test report
         if: always()
         uses: actions/upload-artifact@v4
