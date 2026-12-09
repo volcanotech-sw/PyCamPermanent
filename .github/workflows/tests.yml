@@ -56,6 +56,15 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      - name: Show the CPU and the numerical libraries in use
+        # Results of the DOAS fits depend slightly on the CPU, so record it for every run
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then lscpu | grep -E 'Model name|Flags' | cut -c1-200; fi
+          if [ "$RUNNER_OS" = "Windows" ]; then powershell -Command "(Get-CimInstance Win32_Processor).Name"; fi
+          python -c "import numpy; from numpy.core._multiarray_umath import __cpu_features__ as f; print('numpy', numpy.__version__, 'enabled CPU features:', ' '.join(k for k, v in f.items() if v))"
+          python -c "import scipy; print('scipy', scipy.__version__)"
+
       - name: Run the tests
         # Hardware tests skip themselves when no camera or spectrometer is attached
         run: python -m pytest -p no:cacheprovider -rs --junitxml=pytest-report.xml
