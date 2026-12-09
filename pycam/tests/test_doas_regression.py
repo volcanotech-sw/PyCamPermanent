@@ -25,7 +25,8 @@ class TestIfitWorker(unittest.TestCase):
         self.assertTrue(all(expected_output["Time"] == doas_worker.results.index))
         # 1% relative tolerance: the gold standard was generated in 2023 with older numpy/scipy/Shapely, and fit results
         # differ by up to ~0.6% with current pinned versions
-        self.assertTrue(np.allclose(doas_worker.results.values, expected_output["Column density"], rtol = 1e-2, equal_nan = True))
-        self.assertTrue(np.allclose(doas_worker.results.fit_errs, expected_output["CD error"], rtol = 1e-2, equal_nan = True))
+        # assert_allclose reports the largest absolute and relative differences when it fails
+        np.testing.assert_allclose(doas_worker.results.values, expected_output["Column density"], rtol = 1e-2, equal_nan = True)
+        np.testing.assert_allclose(doas_worker.results.fit_errs, expected_output["CD error"], rtol = 1e-2, equal_nan = True)
         # LDF is not compared: none of the test spectra fall inside the light dilution lookup grid, so the LDF column only
         # reflects the fallback branch in IFitWorker.ld_lookup()
