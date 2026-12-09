@@ -64,6 +64,9 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then powershell -Command "(Get-CimInstance Win32_Processor).Name"; fi
           python -c "import numpy; from numpy.core._multiarray_umath import __cpu_features__ as f; print('numpy', numpy.__version__, 'enabled CPU features:', ' '.join(k for k, v in f.items() if v))"
           python -c "import scipy; print('scipy', scipy.__version__)"
+          # Which OpenBLAS kernel numpy and scipy actually use (each bundles its own copy)
+          python -m pip install --quiet threadpoolctl
+          python -c "import numpy, scipy.linalg; from threadpoolctl import threadpool_info; [print(i.get('filepath', '').split('/')[-1].split(chr(92))[-1], i.get('version'), i.get('architecture'), 'threads', i.get('num_threads')) for i in threadpool_info()]"
 
       - name: Run the tests
         # Hardware tests skip themselves when no camera or spectrometer is attached
