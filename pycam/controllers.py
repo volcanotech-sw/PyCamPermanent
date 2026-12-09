@@ -807,11 +807,15 @@ class Spectrometer(SpecSpecs):
         Function to search for an attached spectrometer and then initialise it
         """
         sb = None
-        if self.model == "Flame-S" or self.model == "Ocean-SR":
+        if self.model in self.compatible_models and self.model != "Avantes":
             try:
                 import seabreeze
-
-                seabreeze.use("pyseabreeze")
+                if self.model in ["USB2000", "USB2000+"]: #TODO need to confirm if flame should be here or with pyseabreeze
+                    # The legacy USB2000 series requires the C-backend to prevent buffer overflow crashes
+                    seabreeze.use("cseabreeze")
+                else:
+                    # Newer models (HR4, SR, etc.) require pyseabreeze to resolve via USB-network routes
+                    seabreeze.use("pyseabreeze")
                 import seabreeze.spectrometers as sb
             except ModuleNotFoundError:
                 warnings.warn(
@@ -829,7 +833,19 @@ class Spectrometer(SpecSpecs):
             if sb is None:
                 print("No/unknown spectrometer model specified")
                 raise IndexError
-            self.spec = sb.Spectrometer(sb.list_devices()[0])
+            
+            if self.model in ["Flame-S", "Flame-T", "Ocean-SR", "OceanHR4"]:
+                # to keep pyseabreeze from trying to IPv4 and fail with an OSError 19
+                # we'll patch out the IPv4 list_devices function to return an empty list
+                # and hence skip that section of the code
+
+                from unittest.mock import patch
+                with patch("seabreeze.pyseabreeze.api.IPv4Transport.list_devices", lambda *_, **__: []):
+                    self.spec = sb.Spectrometer(sb.list_devices()[0])
+            else:
+                # but if it's not a seabreeze just connect normally
+                self.spec = sb.Spectrometer(sb.list_devices()[0])
+
             if self.spec:
                 print("Spectrometer found")
                 self.spec.trigger_mode(0)

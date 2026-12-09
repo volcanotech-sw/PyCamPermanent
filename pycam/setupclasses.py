@@ -72,7 +72,7 @@ class MetaFileLocator(type):
             return super().__getattribute__(attr)
         except AttributeError:
             # that attribute name didn't work, instead try for the base name
-            pycamLogger.error(f"Failed to find attribute {attr}", end="")
+            pycamLogger.error(f"Failed to find attribute {attr}")
             if not attr.endswith("_PI") and not attr.endswith("_WINDOWS"):
                 # try the attribute with the current os appended
                 if running_on_pi():
@@ -318,6 +318,7 @@ class SpecsBase:
                                 )
                             )
                             setattr(self, attr, default_val)
+
 
     def save_specs(self, filename: str | None = None):
         """Save specifications to file
@@ -599,6 +600,21 @@ class SpecSpecs(SpecsBase):
         self.default_filename = FileLocator.CONFIG_SPEC
 
         # Hidden variables
+        self.compatible_models = ["Flame-S", "Flame-T", "Ocean-SR", "OceanHR4", "USB2000", "USB2000+", "Avantes"]
+        self.bit_depths = {"Flame-S":  16,
+                           "Flame-T": 16,
+                           "Ocean-SR": 16,
+                           "OceanHR4": 16,
+                           "USB2000": 12,
+                           "USB2000+": 16,
+                           "Avantes": 16}
+        self.int_limits = {'Flame-S': [1000, 10000000],
+                           'Flame-T': [3800, 10000000],
+                           'Ocean-SR': [3800, 10000000],
+                           'OceanHR4': [1000, 10000000],
+                           'USB2000': [3000, 10000000],
+                           'USB2000+': [1000, 10000000],
+                           'Avantes': [1000, 10000000]}  # TODO some of these values need checking
         self._bit_depth = 0  # Hidden bit depth holder
         self._max_DN = 0  # Maximum digital number of images (associated with bit depth)
         self._int_time = 6
@@ -631,6 +647,9 @@ class SpecSpecs(SpecsBase):
         if isinstance(self.filename, str):
             self.load_specs(self.filename)
 
+            # Overwrite bit_depth based on model value
+            self.bit_depth = self.bit_depths[self.model]
+
     model: str
     fov: float
     ILS: None | numpy.typing.NDArray[np.double]
@@ -654,8 +673,6 @@ class SpecSpecs(SpecsBase):
 
     int_list: numpy.typing.NDArray[np.integer]
 
-    _int_limit_lower: int
-    _int_limit_upper: int
     file_int_units: float
     min_coadd: int
     max_coadd: int
@@ -677,6 +694,7 @@ class SpecSpecs(SpecsBase):
         self.fibre_diameter = 1e-3  # Diameter of optical fibre
         self.pix_num = 2048         # Number of pixels
         self.bit_depth = 16         # Bit depth of spectrometer detector
+
 
         # File information
         self.save_path = FileLocator.IMG_SPEC_PATH
@@ -704,8 +722,6 @@ class SpecSpecs(SpecsBase):
 
         # Acquisition settings
         # Set integration time (ALL IN MICROSECONDS)
-        self._int_limit_lower = 100       # Lower integration time limit (us)
-        self._int_limit_upper = 20000000  # Upper integration time limit (us)
         self.int_time = 1000              # Starting integration time (ms)
         self.file_int_units = 1e-3        # Shutter speed units relative to seconds
         self.min_coadd = 1
@@ -749,16 +765,20 @@ class SpecSpecs(SpecsBase):
         int_time = int(int_time * 1000)
 
         # Check requested integration time is acceptable
-        if int_time < self._int_limit_lower:
-            raise ValueError(
+        if int_time < self.int_limits[self.model][0]:
+            pycamLogger.warning(
                 "Integration time below {}us is not possible. "
-                "Attempted {}us".format(self._int_limit_lower, int_time)
+                "Attempted {}us. Reverting to {}us".format(self.int_limits[self.model][0], int_time,
+                                                           self.int_limits[self.model][0])
             )
-        elif int_time > self._int_limit_upper:
-            raise ValueError(
+            int_time = self.int_limits[self.model][0]
+        elif int_time > self.int_limits[self.model][1]:
+            pycamLogger.warning(
                 "Integration time above {}us is not possible. "
-                "Attempted: {}us".format(self._int_limit_upper, int_time)
+                "Attempted: {}us. Reverting to {}us".format(self.int_limits[self.model][1], int_time,
+                                                            self.int_limits[self.model][1])
             )
+            int_time = self.int_limits[self.model][1]
 
         self._int_time = int_time
 
