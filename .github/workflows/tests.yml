@@ -1,0 +1,68 @@
+# Runs the test suite on every pull request into master or a dev* branch,
+# and on every push to those branches (i.e. after a merge).
+name: Tests
+
+on:
+  pull_request:
+    branches: [master, "dev*"]
+  push:
+    branches: [master, "dev*"]
+  workflow_dispatch:   # adds a "Run workflow" button on the Actions tab
+
+# The tests only need to read the code
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the run that is still going
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false   # finish both operating systems even if one fails
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12"]
+
+    env:
+      # Same numerical code path on every CPU, so the DOAS regression test is repeatable (see #335)
+      OPENBLAS_CORETYPE: Haswell
+      # No screen on the runners: draw matplotlib figures off-screen
+      MPLBACKEND: Agg
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install system libraries (Linux)
+        if: runner.os == 'Linux'
+        # opencv-python needs libGL.so.1, which the runner image may not include
+        run: sudo apt-get update && sudo apt-get install -y libgl1
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run the tests
+        # Hardware tests skip themselves when no camera or spectrometer is attached
+        run: python -m pytest -p no:cacheprovider -rs --junitxml=pytest-report.xml
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-report-${{ matrix.os }}
+          path: pytest-report.xml
