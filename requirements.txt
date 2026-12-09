@@ -24,3 +24,4 @@ pydoas @ git+https://github.com/volcanotech-sw/pydoas.git@typing_updates
 iFit @ git+https://github.com/volcanotech-sw/iFit.git@make-pip-install
 colorlog
 six
+pytest==9.1.1

@@ -1,0 +1,92 @@
+# Runs the test suite on every pull request into master or a dev* branch,
+# and on every push to those branches (i.e. after a merge).
+name: Tests
+
+on:
+  pull_request:
+    branches: [master, "dev*"]
+  push:
+    branches: [master, "dev*"]
+  workflow_dispatch:   # adds a "Run workflow" button on the Actions tab
+
+# The tests only need to read the code
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the run that is still going
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false   # finish both operating systems even if one fails
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12"]
+
+    env:
+      # Same numerical code path on every CPU, so the DOAS regression test is repeatable (see #335)
+      OPENBLAS_CORETYPE: Haswell
+      # No screen on the runners: draw matplotlib figures off-screen
+      MPLBACKEND: Agg
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install system libraries (Linux)
+        if: runner.os == 'Linux'
+        # opencv-python needs libGL.so.1, which the runner image may not include
+        run: sudo apt-get update && sudo apt-get install -y libgl1
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Show the CPU and the numerical libraries in use
+        # Results of the DOAS fits depend slightly on the CPU, so record it for every run
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then lscpu | grep -E 'Model name|Flags' | cut -c1-200; fi
+          if [ "$RUNNER_OS" = "Windows" ]; then powershell -Command "(Get-CimInstance Win32_Processor).Name"; fi
+          python -c "import numpy; from numpy.core._multiarray_umath import __cpu_features__ as f; print('numpy', numpy.__version__, 'enabled CPU features:', ' '.join(k for k, v in f.items() if v))"
+          python -c "import scipy; print('scipy', scipy.__version__)"
+          # Which OpenBLAS kernel numpy and scipy actually use (each bundles its own copy)
+          python -m pip install --quiet threadpoolctl
+          python -c "import numpy, scipy.linalg; from threadpoolctl import threadpool_info; [print(i.get('filepath', '').split('/')[-1].split(chr(92))[-1], i.get('version'), i.get('architecture'), 'threads', i.get('num_threads')) for i in threadpool_info()]"
+
+      - name: Run the tests
+        # Hardware tests skip themselves when no camera or spectrometer is attached
+        run: python -m pytest -p no:cacheprovider -rs --junitxml=pytest-report.xml
+
+      - name: "TEMPORARY diagnostic: regression test with numpy's AVX-512 code switched off"
+        if: always() && runner.os == 'Linux'
+        shell: bash
+        run: |
+          if grep -q avx512f /proc/cpuinfo; then
+            export NPY_DISABLE_CPU_FEATURES="AVX512F AVX512CD AVX512_KNL AVX512_KNM AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR AVX512FP16"
+            python -c "from numpy.core._multiarray_umath import __cpu_features__ as f; print('AVX512F enabled:', f['AVX512F'])"
+            python -m pytest -p no:cacheprovider -q pycam/tests/test_doas_regression.py 2>&1 | grep -E "passed|failed|inf location|^E  " || true
+          else
+            echo "No AVX-512 on this runner, diagnostic skipped"
+          fi
+
+      - name: Upload the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-report-${{ matrix.os }}
+          path: pytest-report.xml
